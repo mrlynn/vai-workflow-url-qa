@@ -1,0 +1,145 @@
+{
+  "$schema": "https://vai.dev/schemas/workflow-v1.json",
+  "name": "URL Question & Answer",
+  "description": "Fetch content from a URL, chunk and embed it into a collection, then answer questions about the content using RAG.",
+  "version": "1.0.0",
+  "inputs": {
+    "url": {
+      "type": "string",
+      "description": "The URL to fetch and ingest",
+      "required": true
+    },
+    "question": {
+      "type": "string",
+      "description": "The question to answer about the URL content",
+      "required": true
+    },
+    "collection": {
+      "type": "string",
+      "description": "MongoDB collection to store the embedded content",
+      "default": "url_content"
+    },
+    "chunk_strategy": {
+      "type": "string",
+      "description": "Chunking strategy: fixed, sentence, paragraph, recursive, or markdown",
+      "default": "recursive"
+    },
+    "chunk_size": {
+      "type": "number",
+      "description": "Target chunk size in characters",
+      "default": 512
+    },
+    "chunk_overlap": {
+      "type": "number",
+      "description": "Overlap between adjacent chunks in characters",
+      "default": 50
+    },
+    "limit": {
+      "type": "number",
+      "description": "Maximum results to retrieve when answering",
+      "default": 10
+    },
+    "topK": {
+      "type": "number",
+      "description": "Number of results to keep after reranking",
+      "default": 5
+    }
+  },
+  "defaults": {},
+  "steps": [
+    {
+      "id": "fetch_content",
+      "name": "Fetch URL content",
+      "tool": "http",
+      "inputs": {
+        "url": "{{ inputs.url }}",
+        "method": "GET",
+        "timeout": 15000,
+        "responseType": "text"
+      }
+    },
+    {
+      "id": "chunk_content",
+      "name": "Chunk fetched content",
+      "tool": "chunk",
+      "inputs": {
+        "text": "{{ fetch_content.output.body }}",
+        "strategy": "{{ inputs.chunk_strategy }}",
+        "size": "{{ inputs.chunk_size }}",
+        "overlap": "{{ inputs.chunk_overlap }}",
+        "source": "{{ inputs.url }}"
+      }
+    },
+    {
+      "id": "filter_short_chunks",
+      "name": "Remove short/empty chunks",
+      "tool": "filter",
+      "inputs": {
+        "array": "{{ chunk_content.output.chunks }}",
+        "condition": "item.charCount > 50"
+      }
+    },
+    {
+      "id": "ingest_chunks",
+      "name": "Embed and store chunks",
+      "tool": "loop",
+      "inputs": {
+        "items": "{{ filter_short_chunks.output.results }}",
+        "as": "chunk",
+        "step": {
+          "tool": "ingest",
+          "inputs": {
+            "text": "{{ chunk.content }}",
+            "collection": "{{ inputs.collection }}",
+            "source": "{{ inputs.url }}",
+            "metadata": {
+              "chunk_index": "{{ chunk.index }}",
+              "ingested_via": "vai-workflow-url-qa"
+            }
+          }
+        },
+        "maxIterations": 200
+      }
+    },
+    {
+      "id": "search_content",
+      "name": "Search ingested content",
+      "tool": "query",
+      "inputs": {
+        "query": "{{ inputs.question }}",
+        "collection": "{{ inputs.collection }}",
+        "limit": "{{ inputs.limit }}",
+        "rerank": false
+      }
+    },
+    {
+      "id": "rerank_results",
+      "name": "Rerank for relevance",
+      "tool": "rerank",
+      "inputs": {
+        "query": "{{ inputs.question }}",
+        "documents": "{{ search_content.output.results }}",
+        "model": "rerank-2.5",
+        "topK": "{{ inputs.topK }}"
+      }
+    },
+    {
+      "id": "answer",
+      "name": "Generate answer",
+      "tool": "generate",
+      "inputs": {
+        "prompt": "Based on the following content from {{ inputs.url }}, answer this question: {{ inputs.question }}\n\nProvide a thorough answer with specific references to the source material. If the content doesn't contain enough information to fully answer the question, say so clearly.",
+        "context": "{{ rerank_results.output.results }}",
+        "systemPrompt": "You are a knowledgeable research assistant. Answer questions based strictly on the provided source content. Cite specific sections when possible. Be accurate and concise."
+      }
+    }
+  ],
+  "output": {
+    "answer": "{{ answer.output.text }}",
+    "url": "{{ inputs.url }}",
+    "question": "{{ inputs.question }}",
+    "chunksIngested": "{{ ingest_chunks.output.iterations }}",
+    "totalChunks": "{{ chunk_content.output.totalChunks }}",
+    "sourcesUsed": "{{ rerank_results.output.results }}"
+  }
+}

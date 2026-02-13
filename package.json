@@ -1,0 +1,81 @@
+{
+  "name": "vai-workflow-url-qa",
+  "version": "1.0.0",
+  "description": "Fetch content from a URL, chunk and embed it into a MongoDB collection, then answer questions about the content using RAG with reranking.",
+  "main": "workflow.json",
+  "keywords": [
+    "vai-workflow",
+    "voyageai-cli",
+    "rag",
+    "url",
+    "web-content",
+    "question-answering",
+    "ingestion",
+    "retrieval"
+  ],
+  "vai": {
+    "workflowVersion": "1.0",
+    "category": "retrieval",
+    "tags": ["url", "web", "qa", "ingestion", "chunking", "reranking"],
+    "minVaiVersion": "1.28.0",
+    "tools": ["http", "chunk", "filter", "loop", "ingest", "query", "rerank", "generate"],
+    "inputs": {
+      "url": {
+        "type": "string",
+        "required": true,
+        "description": "The URL to fetch and ingest"
+      },
+      "question": {
+        "type": "string",
+        "required": true,
+        "description": "The question to answer about the URL content"
+      },
+      "collection": {
+        "type": "string",
+        "required": false,
+        "default": "url_content",
+        "description": "MongoDB collection to store the embedded content"
+      },
+      "chunk_strategy": {
+        "type": "string",
+        "required": false,
+        "default": "recursive",
+        "description": "Chunking strategy: fixed, sentence, paragraph, recursive, or markdown"
+      },
+      "chunk_size": {
+        "type": "number",
+        "required": false,
+        "default": 512,
+        "description": "Target chunk size in characters"
+      },
+      "chunk_overlap": {
+        "type": "number",
+        "required": false,
+        "default": 50,
+        "description": "Overlap between adjacent chunks in characters"
+      },
+      "limit": {
+        "type": "number",
+        "required": false,
+        "default": 10,
+        "description": "Maximum results to retrieve when answering"
+      },
+      "topK": {
+        "type": "number",
+        "required": false,
+        "default": 5,
+        "description": "Number of results to keep after reranking"
+      }
+    }
+  },
+  "author": "Michael Lynn <michael.lynn@mongodb.com>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mrlynn/vai-workflow-url-qa"
+  },
+  "files": [
+    "workflow.json",
+    "README.md"
+  ]
+}
